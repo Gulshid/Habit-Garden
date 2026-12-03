@@ -44,17 +44,27 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
-    _run();
+    // Wait for the first frame so MediaQuery is available for reduced motion.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _run();
+    });
   }
 
   Future<void> _run() async {
-    await _animation.forward();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _animation.value = 1;
+    } else {
+      await _animation.forward();
+    }
     // Brief hold so the brand is readable before we move on.
     await Future<void>.delayed(const Duration(milliseconds: 600));
     if (!mounted) return;
 
     final destination = widget.onboardingComplete
-        ? GardenScreen(controller: widget.controller)
+        ? GardenScreen(
+            controller: widget.controller,
+            settings: widget.settings,
+          )
         : OnboardingScreen(
             controller: widget.controller,
             settings: widget.settings,

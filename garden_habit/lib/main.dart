@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'screens/splash_screen.dart';
 import 'services/app_settings.dart';
@@ -13,15 +12,10 @@ Future<void> main() async {
   final settings = AppSettings();
   final controller = GardenController(repository: HabitRepository());
 
-  // Load everything before the first frame so the splash never flashes
-  // an empty state.
+  // Everything loads before the first frame so no screen flashes empty.
+  await settings.load();
   await controller.load();
   final onboardingComplete = await settings.hasCompletedOnboarding();
-
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarBrightness: Brightness.light,
-    statusBarIconBrightness: Brightness.dark,
-  ));
 
   runApp(
     HabitGardenApp(
@@ -46,17 +40,24 @@ class HabitGardenApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Habit Garden',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      themeMode: ThemeMode.system,
-      home: SplashScreen(
-        controller: controller,
-        settings: settings,
-        onboardingComplete: onboardingComplete,
-      ),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: settings.themeMode,
+      builder: (context, mode, _) {
+        // Material 3 app bars already pick status bar icon colors from the
+        // active theme, so no SystemChrome override is needed here.
+        return MaterialApp(
+          title: 'Habit Garden',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: mode,
+          home: SplashScreen(
+            controller: controller,
+            settings: settings,
+            onboardingComplete: onboardingComplete,
+          ),
+        );
+      },
     );
   }
 }

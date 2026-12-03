@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:habit_garden/models/habit.dart';
-import 'package:habit_garden/services/backup_codec.dart';
+import 'package:garden_habit/models/habit.dart';
+import 'package:garden_habit/services/backup_codec.dart';
 
 void main() {
   final created = DateTime(2026, 11, 1);

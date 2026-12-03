@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:habit_garden/models/garden_insights.dart';
-import 'package:habit_garden/models/habit.dart';
+import 'package:garden_habit/models/garden_insights.dart';
+import 'package:garden_habit/models/habit.dart';
 
 void main() {
   final today = DateTime(2026, 12, 1);

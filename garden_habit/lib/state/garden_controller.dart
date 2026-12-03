@@ -106,6 +106,16 @@ class GardenController extends ChangeNotifier {
     return _commit();
   }
 
+  /// Replaces the whole garden, used when restoring a backup. This is an
+  /// explicit user action, so it also clears the load-failure guard.
+  Future<void> replaceAll(List<Habit> habits) {
+    _habits
+      ..clear()
+      ..addAll(habits);
+    _loadFailed = false;
+    return _commit();
+  }
+
   int _indexOf(String id) => _habits.indexWhere((h) => h.id == id);
 
   Future<void> _commit() async {

@@ -1,16 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../models/habit.dart';
+import '../services/app_settings.dart';
 import '../state/garden_controller.dart';
 import '../widgets/habit_actions.dart';
 import '../widgets/habit_sheet.dart';
 import '../widgets/plant_card.dart';
 import 'habit_detail_screen.dart';
+import 'insights_screen.dart';
+import 'settings_screen.dart';
 
 class GardenScreen extends StatelessWidget {
-  const GardenScreen({super.key, required this.controller});
+  const GardenScreen({
+    super.key,
+    required this.controller,
+    required this.settings,
+  });
 
   final GardenController controller;
+  final AppSettings settings;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +31,28 @@ class GardenScreen extends StatelessWidget {
         return Scaffold(
           body: CustomScrollView(
             slivers: [
-              const SliverAppBar.large(title: Text('Habit Garden')),
+              SliverAppBar.large(
+                title: const Text('Habit Garden'),
+                actions: [
+                  IconButton(
+                    tooltip: 'Insights',
+                    icon: const Icon(Icons.insights_outlined),
+                    onPressed: () => _push(
+                      context,
+                      InsightsScreen(controller: controller),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Settings',
+                    icon: const Icon(Icons.settings_outlined),
+                    onPressed: () => _push(
+                      context,
+                      SettingsScreen(controller: controller, settings: settings),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+              ),
               if (controller.loadFailed)
                 const SliverToBoxAdapter(child: _LoadWarning()),
               if (habits.isEmpty)
@@ -54,9 +83,15 @@ class GardenScreen extends StatelessWidget {
                         key: ValueKey(habit.id),
                         habit: habit,
                         today: today,
-                        onTap: () => _openDetail(context, habit.id),
+                        onTap: () => _push(
+                          context,
+                          HabitDetailScreen(
+                            controller: controller,
+                            habitId: habit.id,
+                          ),
+                        ),
                         onLongPress: () => _showActions(context, habit),
-                        onToggle: () => controller.toggleToday(habit.id),
+                        onToggle: () => _toggle(context, habit),
                       );
                     },
                   ),
@@ -74,46 +109,70 @@ class GardenScreen extends StatelessWidget {
     );
   }
 
-  void _openDetail(BuildContext context, String habitId) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => HabitDetailScreen(
-          controller: controller,
-          habitId: habitId,
-        ),
-      ),
-    );
+  void _push(BuildContext context, Widget page) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+
+  /// Waters or un-waters a habit, and celebrates when it reaches a new stage.
+  Future<void> _toggle(BuildContext context, Habit habit) async {
+    final wasDone = habit.isDoneOn(controller.today);
+    final before = habit.stage;
+
+    await controller.toggleToday(habit.id);
+
+    final after = controller.habitById(habit.id);
+    if (after == null || wasDone || !context.mounted) return;
+    if (after.stage.index > before.index) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 3),
+            content: Row(
+              children: [
+                const Icon(Icons.celebration_outlined, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('${after.name} reached ${after.stage.label}'),
+                ),
+              ],
+            ),
+          ),
+        );
+    }
   }
 
   Future<void> _showActions(BuildContext context, Habit habit) async {
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('Edit habit'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                showHabitSheet(context, controller, habit: habit);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline),
-              title: const Text('Remove habit'),
-              textColor: Theme.of(context).colorScheme.error,
-              iconColor: Theme.of(context).colorScheme.error,
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                deleteHabitWithUndo(context, controller, habit);
-              },
-            ),
-          ],
-        ),
-      ),
+      builder: (sheetContext) {
+        final scheme = Theme.of(context).colorScheme;
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Edit habit'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  showHabitSheet(context, controller, habit: habit);
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.delete_outline, color: scheme.error),
+                title: Text('Remove habit', style: TextStyle(color: scheme.error)),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  deleteHabitWithUndo(context, controller, habit);
+                },
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -229,7 +288,8 @@ class _LoadWarning extends StatelessWidget {
             style: TextStyle(color: scheme.onErrorContainer),
           ),
           subtitle: Text(
-            'Changes won\'t be saved this session, so your existing data is protected.',
+            "Changes won't be saved this session, so your existing data is protected. "
+            'You can restore a backup from Settings.',
             style: TextStyle(color: scheme.onErrorContainer),
           ),
         ),

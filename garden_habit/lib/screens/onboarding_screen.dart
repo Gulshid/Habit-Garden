@@ -78,7 +78,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     await widget.settings.markOnboardingComplete();
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
-      fadeRoute(GardenScreen(controller: widget.controller)),
+      fadeRoute(
+        GardenScreen(controller: widget.controller, settings: widget.settings),
+      ),
     );
   }
 
@@ -188,7 +190,9 @@ class _OnboardingPage extends StatelessWidget {
                 TweenAnimationBuilder<double>(
                   key: ValueKey('growth-$pageIndex-${pageIndex == activeIndex}'),
                   tween: Tween<double>(begin: 0, end: 1),
-                  duration: const Duration(milliseconds: 900),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 900),
                   curve: Curves.easeOutCubic,
                   builder: (context, growth, _) => CustomPaint(
                     size: const Size(260, 280),
