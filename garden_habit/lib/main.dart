@@ -12,7 +12,6 @@ Future<void> main() async {
   final settings = AppSettings();
   final controller = GardenController(repository: HabitRepository());
 
-  // Everything loads before the first frame so no screen flashes empty.
   await settings.load();
   await controller.load();
   final onboardingComplete = await settings.hasCompletedOnboarding();
