@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../models/habit.dart';
 import '../state/garden_controller.dart';
-import '../widgets/add_habit_sheet.dart';
+import '../widgets/habit_actions.dart';
+import '../widgets/habit_sheet.dart';
 import '../widgets/plant_card.dart';
 import 'habit_detail_screen.dart';
 
@@ -22,19 +24,24 @@ class GardenScreen extends StatelessWidget {
           body: CustomScrollView(
             slivers: [
               const SliverAppBar.large(title: Text('Habit Garden')),
+              if (controller.loadFailed)
+                const SliverToBoxAdapter(child: _LoadWarning()),
               if (habits.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: _EmptyGarden(
-                    onAdd: () => showAddHabitSheet(context, controller),
+                    onAdd: () => showHabitSheet(context, controller),
                   ),
                 )
               else ...[
-                SliverToBoxAdapter(child: _DailySummary(controller: controller)),
+                SliverToBoxAdapter(
+                  child: _SummaryCard(controller: controller),
+                ),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                   sliver: SliverGrid.builder(
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
                       maxCrossAxisExtent: 220,
                       mainAxisExtent: 250,
                       crossAxisSpacing: 12,
@@ -48,7 +55,7 @@ class GardenScreen extends StatelessWidget {
                         habit: habit,
                         today: today,
                         onTap: () => _openDetail(context, habit.id),
-                        onLongPress: () => _confirmDelete(context, habit.id, habit.name),
+                        onLongPress: () => _showActions(context, habit),
                         onToggle: () => controller.toggleToday(habit.id),
                       );
                     },
@@ -58,7 +65,7 @@ class GardenScreen extends StatelessWidget {
             ],
           ),
           floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => showAddHabitSheet(context, controller),
+            onPressed: () => showHabitSheet(context, controller),
             icon: const Icon(Icons.add),
             label: const Text('New habit'),
           ),
@@ -70,61 +77,84 @@ class GardenScreen extends StatelessWidget {
   void _openDetail(BuildContext context, String habitId) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => HabitDetailScreen(controller: controller, habitId: habitId),
+        builder: (_) => HabitDetailScreen(
+          controller: controller,
+          habitId: habitId,
+        ),
       ),
     );
   }
 
-  Future<void> _confirmDelete(BuildContext context, String id, String name) async {
-    final confirmed = await showDialog<bool>(
+  Future<void> _showActions(BuildContext context, Habit habit) async {
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Remove "$name"?'),
-        content: const Text('This plant and its history will be permanently deleted.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Edit habit'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                showHabitSheet(context, controller, habit: habit);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Remove habit'),
+              textColor: Theme.of(context).colorScheme.error,
+              iconColor: Theme.of(context).colorScheme.error,
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                deleteHabitWithUndo(context, controller, habit);
+              },
+            ),
+          ],
+        ),
       ),
     );
-    if (confirmed == true) {
-      await controller.deleteHabit(id);
-    }
   }
 }
 
-class _DailySummary extends StatelessWidget {
-  const _DailySummary({required this.controller});
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({required this.controller});
 
   final GardenController controller;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final total = controller.habits.length;
     final done = controller.wateredToday;
     final complete = total > 0 && done == total;
+    final healthPercent = (controller.gardenHealth * 100).round();
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Card(
-        color: theme.colorScheme.primaryContainer,
+        color: scheme.primaryContainer,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                complete ? 'Your garden is thriving today' : '$done of $total plants watered today',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: theme.colorScheme.onPrimaryContainer,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      complete
+                          ? 'Everything is watered today'
+                          : '$done of $total watered today',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                  _HealthChip(percent: healthPercent),
+                ],
               ),
               const SizedBox(height: 12),
               ClipRRect(
@@ -140,6 +170,67 @@ class _DailySummary extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HealthChip extends StatelessWidget {
+  const _HealthChip({required this.percent});
+
+  final int percent;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      label: 'Garden health $percent percent',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.favorite, size: 14, color: scheme.primary),
+            const SizedBox(width: 4),
+            Text(
+              '$percent%',
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LoadWarning extends StatelessWidget {
+  const _LoadWarning();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Card(
+        color: scheme.errorContainer,
+        child: ListTile(
+          leading: Icon(Icons.warning_amber_rounded, color: scheme.onErrorContainer),
+          title: Text(
+            'Could not read saved data',
+            style: TextStyle(color: scheme.onErrorContainer),
+          ),
+          subtitle: Text(
+            'Changes won\'t be saved this session, so your existing data is protected.',
+            style: TextStyle(color: scheme.onErrorContainer),
           ),
         ),
       ),

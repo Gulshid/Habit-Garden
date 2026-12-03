@@ -2,10 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../models/habit.dart';
 import '../state/garden_controller.dart';
+import '../widgets/habit_actions.dart';
+import '../widgets/habit_sheet.dart';
 import '../widgets/plant_painter.dart';
 
 class HabitDetailScreen extends StatelessWidget {
-  const HabitDetailScreen({super.key, required this.controller, required this.habitId});
+  const HabitDetailScreen({
+    super.key,
+    required this.controller,
+    required this.habitId,
+  });
 
   final GardenController controller;
   final String habitId;
@@ -17,19 +23,45 @@ class HabitDetailScreen extends StatelessWidget {
       builder: (context, _) {
         final habit = controller.habitById(habitId);
         if (habit == null) {
-          // Habit was deleted while this screen was open.
+          // Habit was removed while this screen was open.
           return const Scaffold(body: SizedBox.shrink());
         }
 
         final theme = Theme.of(context);
+        final scheme = theme.colorScheme;
         final today = controller.today;
         final accent = Color(habit.colorValue);
         final doneToday = habit.isDoneOn(today);
         final next = habit.stage.next;
-        final remaining = next == null ? 0 : next.requiredCompletions - habit.totalCompletions;
+        final remaining =
+            next == null ? 0 : next.requiredCompletions - habit.totalCompletions;
+        final weekDone = habit.completionsIn(today, days: 7);
+        final weekTracked = habit.trackedDaysIn(today, days: 7);
 
         return Scaffold(
-          appBar: AppBar(title: Text(habit.name)),
+          appBar: AppBar(
+            title: Text(habit.name),
+            actions: [
+              IconButton(
+                tooltip: 'Edit',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () =>
+                    showHabitSheet(context, controller, habit: habit),
+              ),
+              IconButton(
+                tooltip: 'Remove',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  final deleted = await deleteHabitWithUndo(
+                    context,
+                    controller,
+                    habit,
+                  );
+                  if (deleted && context.mounted) Navigator.of(context).pop();
+                },
+              ),
+            ],
+          ),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -44,6 +76,15 @@ class HabitDetailScreen extends StatelessWidget {
                       vitality: habit.vitality(today),
                       accent: accent,
                     ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Center(
+                child: Text(
+                  'Health ${(habit.vitality(today) * 100).round()}%',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -83,47 +124,61 @@ class HabitDetailScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(habit.stage.label, style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 10),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: habit.stageProgress,
-                          minHeight: 8,
-                          color: accent,
-                        ),
+              _SectionCard(
+                title: 'This week',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: habit.completionRate(today, days: 7),
+                        minHeight: 8,
+                        color: accent,
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        next == null
-                            ? 'Fully bloomed. Keep the streak alive.'
-                            : '$remaining more waterings until ${next.label}',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '$weekDone of $weekTracked days completed',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 16),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Last 12 weeks', style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 12),
-                      _StreakCalendar(habit: habit, today: today),
-                      const SizedBox(height: 12),
-                      const _Legend(),
-                    ],
-                  ),
+              _SectionCard(
+                title: habit.stage.label,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: habit.stageProgress,
+                        minHeight: 8,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      next == null
+                          ? 'Fully bloomed. Keep the streak alive.'
+                          : '$remaining more waterings until ${next.label}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              _SectionCard(
+                title: 'Last 12 weeks',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _StreakCalendar(habit: habit, today: today),
+                    const SizedBox(height: 12),
+                    const _Legend(),
+                  ],
                 ),
               ),
               const SizedBox(height: 32),
@@ -135,8 +190,36 @@ class HabitDetailScreen extends StatelessWidget {
   }
 }
 
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 12),
+            child,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _StatTile extends StatelessWidget {
-  const _StatTile({required this.label, required this.value, required this.icon});
+  const _StatTile({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
 
   final String label;
   final String value;
@@ -192,26 +275,32 @@ class _StreakCalendar extends StatelessWidget {
             children: List.generate(7, (row) {
               final index = col * 7 + row;
               if (index < leading || index >= totalCells) {
-                return const SizedBox(width: _cell + _margin * 2, height: _cell + _margin * 2);
+                return const SizedBox(
+                  width: _cell + _margin * 2,
+                  height: _cell + _margin * 2,
+                );
               }
+
               final day = addDays(start, index - leading);
-              final isFuture = day.isAfter(end);
               final beforeHabit = day.isBefore(createdDay);
               final done = habit.isDoneOn(day);
               final isToday = day == end;
 
-              Color fill;
-              if (isFuture || beforeHabit) {
+              final Color fill;
+              final String status;
+              if (beforeHabit) {
                 fill = Colors.transparent;
+                status = '';
               } else if (done) {
                 fill = color;
+                status = ' · watered';
               } else {
                 fill = scheme.surfaceContainerHighest;
+                status = ' · missed';
               }
 
               return Tooltip(
-                message: '${day.day}/${day.month}/${day.year}'
-                    '${beforeHabit || isFuture ? '' : done ? ' · watered' : ' · missed'}',
+                message: '${day.day}/${day.month}/${day.year}$status',
                 child: Container(
                   margin: const EdgeInsets.all(_margin),
                   width: _cell,
@@ -219,7 +308,9 @@ class _StreakCalendar extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: fill,
                     borderRadius: BorderRadius.circular(4),
-                    border: isToday ? Border.all(color: scheme.primary, width: 1.5) : null,
+                    border: isToday
+                        ? Border.all(color: scheme.primary, width: 1.5)
+                        : null,
                   ),
                 ),
               );
@@ -253,6 +344,9 @@ class _Legend extends StatelessWidget {
   Widget _dot(Color color) => Container(
         width: 12,
         height: 12,
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(3),
+        ),
       );
 }
