@@ -144,6 +144,28 @@ class Habit {
     return ((doneInWindow + doneToday) / (window + 1)).clamp(0.0, 1.0);
   }
 
+  /// Number of days in the trailing window that can be judged, capped by
+  /// how long ago the habit was created (today included).
+  int trackedDaysIn(DateTime today, {int days = 7}) {
+    final age = dayNumber(dateOnly(today)) - dayNumber(dateOnly(createdAt)) + 1;
+    return age.clamp(1, days).toInt();
+  }
+
+  /// Completed days within the trailing window ending today.
+  int completionsIn(DateTime today, {int days = 7}) {
+    final t = dateOnly(today);
+    final window = trackedDaysIn(t, days: days);
+    var done = 0;
+    for (var i = 0; i < window; i++) {
+      if (isDoneOn(addDays(t, -i))) done++;
+    }
+    return done;
+  }
+
+  double completionRate(DateTime today, {int days = 7}) {
+    return completionsIn(today, days: days) / trackedDaysIn(today, days: days);
+  }
+
   Habit toggle(DateTime day) {
     final key = dayKey(day);
     final next = Set<String>.from(completedDays);
