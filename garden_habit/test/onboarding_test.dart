@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:habit_garden/screens/onboarding_screen.dart';
-import 'package:habit_garden/services/app_settings.dart';
-import 'package:habit_garden/services/habit_repository.dart';
-import 'package:habit_garden/state/garden_controller.dart';
+import 'package:garden_habit/screens/onboarding_screen.dart';
+import 'package:garden_habit/services/app_settings.dart';
+import 'package:garden_habit/services/habit_repository.dart';
+import 'package:garden_habit/state/garden_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
